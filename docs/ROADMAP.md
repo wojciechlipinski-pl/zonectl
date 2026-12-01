@@ -942,6 +942,13 @@ Po jawnym włączeniu i potwierdzonej inicjalizacji lokalnej historii Git
 - tag, GitHub Release i publiczne artefakty wolno utworzyć dopiero po
   scaleniu niniejszego wyniku do `main`.
 
+### Wydanie poprawkowe 4.19.2 — 2026-12-01
+
+- [x] Rozpoznawać domknięte rekordy wielowierszowe (TXT, DMARC, DKIM) jako
+  pojedyncze rekordy, aby były widoczne oraz możliwe do edycji i usunięcia.
+- [x] Zachować bez zmian bloki niedomknięte lub nierozpoznane oraz nie
+  pozwolić, by komentarz końcowy zmodyfikowanego bloku pochłonął kolejne linie.
+
 ## ZoneCTL 5.0 — wielojęzyczny interfejs
 
 - [ ] Oddzielić wszystkie komunikaty użytkownika od kodu bez zmiany znaczenia

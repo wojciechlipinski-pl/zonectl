@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 4.19.2 - 2026-12-01
+
 ### Fixed
 
 - parse closed multi-line (parenthesised) records such as TXT/DMARC/DKIM as
