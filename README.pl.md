@@ -8,7 +8,7 @@ ZoneCTL jest terminalowym narzędziem do bezpiecznego zarządzania strefami DNS 
 
 ## Wersja
 
-**4.19.1 — niezawodne kopiowanie bezpiecznych linków zgłoszeń Doctor**
+**4.19.2 — widoczne i edytowalne wieloliniowe rekordy stref**
 
 ## Uruchomienie
 
