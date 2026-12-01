@@ -29,8 +29,9 @@ class ZoneFileParser:
     """
     Zachowujący formatowanie parser źródłowego pliku strefy.
 
-    Parser interpretuje bezpieczne rekordy jednowierszowe. Linie,
-    których nie potrafi jednoznacznie rozpoznać, zapisuje jako RawLine.
+    Parser interpretuje rekordy jednowierszowe oraz domknięte rekordy
+    wielowierszowe (nawiasy). Linie, których nie potrafi jednoznacznie
+    rozpoznać, zapisuje jako RawLine.
 
     Dzięki temu żadna część źródłowego pliku nie jest tracona.
     """
@@ -148,7 +149,6 @@ class ZoneFileParser:
             content = cls._remove_comment(raw_line)
             delta = cls._parenthesis_delta(content)
 
-            # Na tym etapie rekordów wielowierszowych nie interpretujemy.
             if delta != 0:
                 block = [raw_line]
                 depth = delta
@@ -159,9 +159,14 @@ class ZoneFileParser:
                     block.append(continuation)
                     depth += cls._parenthesis_delta(cls._remove_comment(continuation))
 
-                multiline = cls._parse_multiline_soa(
-                    block,
-                    previous_owner=previous_owner,
+                # Niedomknięty lub nierozpoznany blok zostaje bez zmian.
+                multiline = (
+                    cls._parse_multiline_record(
+                        block,
+                        previous_owner=previous_owner,
+                    )
+                    if depth == 0
+                    else None
                 )
 
                 if multiline is not None:
@@ -199,17 +204,18 @@ class ZoneFileParser:
         return document
 
     @classmethod
-    def _parse_multiline_soa(
+    def _parse_multiline_record(
         cls,
         lines: list[str],
         previous_owner: str | None,
     ) -> tuple[DNSRecord, bool] | None:
-        """Rozpoznaj bezpiecznie wielowierszowy SOA jako jeden rekord."""
-        if not lines:
-            return None
+        """Złóż domknięty blok z nawiasami w jeden rekord (SOA, TXT, ...)."""
+        logical = cls._flatten_block(
+            "\n".join(cls._remove_comment(line) for line in lines)
+        )
+        if lines[0][:1].isspace():
+            logical = " " + logical
 
-        logical = "\n".join(cls._remove_comment(line) for line in lines)
-        logical = logical.replace("(", " ").replace(")", " ")
         parsed = cls._parse_record_line(
             logical,
             previous_owner=previous_owner,
@@ -218,22 +224,33 @@ class ZoneFileParser:
             return None
 
         record, explicit = parsed
-        if record.rtype != "SOA":
+        if record.rtype == "SOA" and len(record.rdata.split()) != 7:
             return None
 
-        rdata = " ".join(record.rdata.split())
-        if len(rdata.split()) != 7:
-            return None
-
-        record = DNSRecord(
-            owner=record.owner,
-            ttl=record.ttl,
-            rrclass=record.rrclass,
-            rtype=record.rtype,
-            rdata=rdata,
-            raw=record.raw,
-        )
         return record, explicit
+
+    @staticmethod
+    def _flatten_block(text: str) -> str:
+        """Zamień nawiasy i białe znaki poza cudzysłowem na pojedyncze spacje."""
+        flat: list[str] = []
+        in_quotes = False
+        escaped = False
+
+        for character in text:
+            if escaped:
+                escaped = False
+            elif character == "\\":
+                escaped = True
+            elif character == '"':
+                in_quotes = not in_quotes
+            elif not in_quotes and (character.isspace() or character in "()"):
+                if not flat or flat[-1] != " ":
+                    flat.append(" ")
+                continue
+
+            flat.append(character)
+
+        return "".join(flat).strip()
 
     @classmethod
     def _parse_directive(
@@ -463,8 +480,7 @@ class ZoneFileParser:
         """
         Policz nawiasy poza cudzysłowami.
 
-        Nie interpretuje rekordów wielowierszowych, lecz pozwala zachować
-        cały blok jako RawLine.
+        Pozwala wykryć początek i koniec rekordu wielowierszowego.
         """
         delta = 0
         in_quotes = False

@@ -149,6 +149,61 @@ def test_multiline_soa_is_parsed_and_preserved_as_one_record() -> None:
     assert node.raw == text.rstrip("\n")
 
 
+DMARC_BLOCK = (
+    "_dmarc  IN TXT (\n"
+    '    "v=DMARC1; p=reject; sp=reject; "   ; polityka\n'
+    '    "adkim=s; aspf=s; pct=100; "\n'
+    '    "rf=afrf; fo=0:1:d:s" )\n'
+)
+
+
+def test_multiline_txt_is_parsed_as_one_record() -> None:
+    document = ZoneFileParser.parse_text(DMARC_BLOCK)
+
+    assert len(document.nodes) == 1
+    node = document.nodes[0]
+    assert isinstance(node, RecordNode)
+    assert node.record.owner == "_dmarc"
+    assert node.record.rtype == "TXT"
+    assert node.record.rdata == (
+        '"v=DMARC1; p=reject; sp=reject; " '
+        '"adkim=s; aspf=s; pct=100; " '
+        '"rf=afrf; fo=0:1:d:s"'
+    )
+    assert node.raw == DMARC_BLOCK.rstrip("\n")
+
+
+def test_multiline_txt_keeps_quoted_parentheses_and_spaces() -> None:
+    document = ZoneFileParser.parse_text('txt IN TXT (\n    "a  (b)  c"\n    "d;e" )\n')
+
+    record = document.records[0]
+    assert record.rdata == '"a  (b)  c" "d;e"'
+
+
+def test_multiline_record_after_it_keeps_previous_owner_logic() -> None:
+    document = ZoneFileParser.parse_text(
+        'www IN A 192.0.2.1\n    IN TXT (\n        "x" )\n    IN AAAA 2001:db8::1\n'
+    )
+
+    owners = [record.owner for record in document.records]
+    assert owners == ["www", "www", "www"]
+    assert [record.rtype for record in document.records] == ["A", "TXT", "AAAA"]
+
+
+def test_unclosed_multiline_block_stays_raw() -> None:
+    document = ZoneFileParser.parse_text('txt IN TXT (\n    "x"\n')
+
+    assert document.records == []
+    assert all(isinstance(node, RawLine) for node in document.nodes)
+
+
+def test_multiline_block_with_unknown_type_stays_raw() -> None:
+    document = ZoneFileParser.parse_text("foo IN BOGUS (\n    x )\n")
+
+    assert document.records == []
+    assert all(isinstance(node, RawLine) for node in document.nodes)
+
+
 def test_preserves_trailing_newline_information() -> None:
     with_newline = ZoneFileParser.parse_text("www IN A 192.0.2.1\n")
     without_newline = ZoneFileParser.parse_text("www IN A 192.0.2.1")

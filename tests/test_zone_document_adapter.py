@@ -215,3 +215,23 @@ def test_record_order_mismatch_is_rejected() -> None:
         assert "Kolejność" in str(exc)
     else:
         raise AssertionError("Oczekiwano ZoneDocumentAdapterError")
+
+
+def test_deleting_multiline_record_through_model_removes_whole_block() -> None:
+    document = ZoneFileParser.parse_text(
+        "www 300 IN A 192.0.2.10\n"
+        "_dmarc IN TXT (\n"
+        '    "v=DMARC1; p=reject; "\n'
+        '    "fo=1" )\n'
+        "mail 300 IN A 192.0.2.30\n"
+    )
+    model = ZoneModel("example.pl", document.records)
+    adapter = ZoneDocumentAdapter(document, model)
+
+    txt_view = next(view for view in model.record_views if view.record.rtype == "TXT")
+    model.delete_by_identifier(txt_view.identifier)
+    adapter.apply()
+
+    assert ZoneWriter().render_document(document) == (
+        "www 300 IN A 192.0.2.10\nmail 300 IN A 192.0.2.30\n"
+    )

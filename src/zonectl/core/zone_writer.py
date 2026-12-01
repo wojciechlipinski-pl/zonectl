@@ -196,7 +196,8 @@ class ZoneWriter:
                 while start > 0 and raw[start - 1].isspace():
                     start -= 1
 
-                return raw[start:]
+                end = raw.find("\n", index)
+                return raw[start:] if end < 0 else raw[start:end]
 
         return ""
 
