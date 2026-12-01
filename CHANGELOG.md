@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- parse closed multi-line (parenthesised) records such as TXT/DMARC/DKIM as
+  single records instead of hiding them as raw lines, so they are visible and
+  can be edited or deleted; unclosed or unrecognised blocks stay untouched
+
 ## 4.19.1 - 2026-10-03
 
 ### Fixed

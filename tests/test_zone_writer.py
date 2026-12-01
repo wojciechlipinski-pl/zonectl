@@ -247,3 +247,46 @@ def test_unknown_node_type_is_rejected() -> None:
         match="Nieobsługiwany typ węzła",
     ):
         ZoneWriter().render_document(document)
+
+
+MULTILINE_TXT = (
+    '_dmarc  IN TXT (\n    "v=DMARC1; p=reject; "   ; komentarz\n    "fo=1" )\n'
+)
+
+
+def test_multiline_txt_is_preserved_when_unmodified() -> None:
+    original = "www IN A 192.0.2.1\n" + MULTILINE_TXT + "mail IN A 192.0.2.2\n"
+
+    document = ZoneFileParser.parse_text(original)
+
+    assert ZoneWriter().render_document(document) == original
+
+
+def test_deleted_multiline_txt_removes_whole_block() -> None:
+    document = ZoneFileParser.parse_text(
+        "www IN A 192.0.2.1\n" + MULTILINE_TXT + "mail IN A 192.0.2.2\n"
+    )
+    node = next(n for n in document.iter_record_nodes() if n.record.rtype == "TXT")
+    node.deleted = True
+
+    assert ZoneWriter().render_document(document) == (
+        "www IN A 192.0.2.1\nmail IN A 192.0.2.2\n"
+    )
+
+
+def test_modified_multiline_txt_renders_one_line_without_swallowing_rest() -> None:
+    document = ZoneFileParser.parse_text(MULTILINE_TXT + "mail IN A 192.0.2.2\n")
+    node = next(n for n in document.iter_record_nodes() if n.record.rtype == "TXT")
+    node.record = DNSRecord(
+        owner="_dmarc",
+        ttl=None,
+        rrclass="IN",
+        rtype="TXT",
+        rdata='"v=DMARC1; p=none"',
+        raw="",
+    )
+    node.modified = True
+
+    assert ZoneWriter().render_document(document) == (
+        '_dmarc\tIN\tTXT\t"v=DMARC1; p=none"   ; komentarz\nmail IN A 192.0.2.2\n'
+    )

@@ -46,7 +46,7 @@ class RawLine(ZoneNode):
     Linia zachowana bez interpretacji.
 
     Używana m.in. dla:
-    - rekordów wielowierszowych,
+    - niedomkniętych lub nierozpoznanych rekordów wielowierszowych,
     - nieobsługiwanej składni,
     - linii kontynuacji.
     """
