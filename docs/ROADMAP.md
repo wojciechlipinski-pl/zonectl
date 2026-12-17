@@ -954,6 +954,9 @@ Po jawnym włączeniu i potwierdzonej inicjalizacji lokalnej historii Git
 - [x] `zctl zone dnssec-cleanup` (CLI i TUI): usuwanie artefaktów i kluczy DNSSEC
   wycofanej strefy w kwarantannie z bramkami, kopią zapasową i potwierdzeniem.
 - [x] Plan (dry-run) kwarantanny w TUI przed potwierdzeniem nazwy.
+- [x] Walidacja produkcyjna z CLI na rzeczywistej strefie podpisanej DNSSEC:
+  kwarantanna i `dnssec-cleanup` z kopią zapasową zweryfikowaną sumami SHA-256
+  (2026-12-17). Ekran `c` w TUI czeka na walidację razem z pozostałymi.
 
 ### Wydanie 4.21.0 — 2026-12-17
 
@@ -961,7 +964,8 @@ Po jawnym włączeniu i potwierdzonej inicjalizacji lokalnej historii Git
   (`d`) oraz ekran „Cykl życia stref” (`l`) z przywracaniem, kwarantanną,
   odtwarzaniem z kwarantanny, trwałym usunięciem pakietu, retencją i profilem
   bezpieczeństwa.
-- [ ] Walidacja produkcyjna na rzeczywistej strefie po instalacji wydania.
+- [ ] Walidacja ekranów TUI cyklu życia (kwarantanna, przywracanie, trwałe
+  usunięcie pakietu) na rzeczywistej strefie; dotąd sprawdzone testami.
 
 ### Wydanie 4.20.0 — 2026-12-17
 
@@ -971,7 +975,8 @@ Po jawnym włączeniu i potwierdzonej inicjalizacji lokalnej historii Git
 - [x] Po udanym `disable` usuwać sekcję strefy z `zones.conf` i jej wpisy z
   `groups.yaml` z kopią zapasową każdego edytowanego pliku oraz opcjonalnym
   snapshotem pliku strefy w lokalnej historii Git.
-- [ ] Walidacja produkcyjna na rzeczywistej strefie po instalacji wydania.
+- [x] Walidacja produkcyjna na rzeczywistej strefie podpisanej DNSSEC
+  (wycofanie, 2026-12-17).
 
 ## ZoneCTL 5.0 — wielojęzyczny interfejs
 
