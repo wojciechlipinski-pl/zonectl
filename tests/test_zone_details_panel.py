@@ -30,7 +30,7 @@ def test_main_footer_matches_published_mc_key_model() -> None:
     for key in ("F3", "F4", "Insert", "r", "F9", "F10"):
         assert f'("{key}",' in source
     assert '("r", "Odśwież")' in source
-    assert '("F8",' not in source
+    assert '("F8", "Usuń")' in source
     assert "curses.color_pair(6)" in source
     assert "curses.color_pair(6) | curses.A_BOLD" not in source
 
