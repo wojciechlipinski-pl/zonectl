@@ -298,6 +298,18 @@ def build_retire_report(
     return ZoneRetireReport(name, tuple(checks), tuple(notes))
 
 
+def retire_plan_lines(report: ZoneRetireReport) -> list[str]:
+    """Format gates and notes for display (CLI-independent, used by the TUI)."""
+    return [
+        *(
+            f"[{'OK' if check.ok else 'BLOKADA'}] {check.name}: {check.message}"
+            for check in report.checks
+        ),
+        "",
+        *(f"- {note}" for note in report.notes),
+    ]
+
+
 @dataclass(frozen=True, slots=True)
 class RetirePaths:
     """Filesystem locations used by one retire run (CLI and TUI share them)."""

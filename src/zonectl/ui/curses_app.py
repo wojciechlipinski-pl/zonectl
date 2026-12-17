@@ -150,7 +150,12 @@ from ..core.zone_parser import DNSRecord
 from ..core.zone_create_transaction import ZoneCreateTransaction
 from ..core.git_history import LocalGitHistory
 from ..core.zone_disable_transaction import ZoneDisableError
-from ..core.zone_retire import RetirePaths, build_retire_report, execute_retire
+from ..core.zone_retire import (
+    RetirePaths,
+    build_retire_report,
+    execute_retire,
+    retire_plan_lines,
+)
 from ..core.zone_lifecycle import (
     ZoneCreateRequest,
     ZoneLifecycleError,
@@ -2295,6 +2300,11 @@ class CursesApp:
         """Retire the selected zone: gates, plan, confirmation and transaction."""
         zone = self.rows[self.selected].zone if self.rows else None
         if zone is None:
+            self._message_view(
+                win,
+                title="Wycofanie strefy",
+                lines=["Zaznacz strefę na liście (nie nagłówek grupy)."],
+            )
             return
         if self.read_only or self.config is None:
             self._message_view(
@@ -2332,14 +2342,7 @@ class CursesApp:
                 backup_directory=paths.backup_directory,
             ),
         )
-        plan_lines = [
-            *(
-                f"[{'OK' if check.ok else 'BLOKADA'}] {check.name}: {check.message}"
-                for check in report.checks
-            ),
-            "",
-            *(f"- {note}" for note in report.notes),
-        ]
+        plan_lines = retire_plan_lines(report)
         self._message_view(
             win,
             title=f"Plan wycofania: {zone.name}",
