@@ -613,6 +613,26 @@ zctl zone restore example.pl
 zctl zone restore example.pl --commit
 ```
 
+### Wycofanie strefy po rezygnacji z domeny
+
+`zctl zone retire` jest bezpiecznym wariantem `disable` dla domen, z których
+organizacja zrezygnowała. Przed wyłączeniem sprawdza w serwerach strefy
+nadrzędnej (`dig +norec`), czy delegacja i DS zniknęły; brak odpowiedzi,
+`REFUSED` albo `SERVFAIL` blokują operację. Dzięki temu można wyłączyć także
+strefę podpisaną DNSSEC bez procedury wycofania DS, bo walidujące resolvery
+nie widzą już łańcucha zaufania. Strefy RPZ są odrzucane.
+
+```bash
+zctl zone retire example.pl --reason "rezygnacja z domeny"
+zctl zone retire example.pl --reason "rezygnacja z domeny" --commit
+```
+
+Bez `--commit` polecenie pokazuje kontrole i uwagi, a następnie wykonuje
+dry-run transakcji `disable`. Uwagi wskazują to, czego ZoneCTL nie usuwa:
+klucze i artefakty podpisywania, deklarację na serwerze wtórnym (dns2),
+strefę w panelu he.net oraz sekcję w `zones.conf` i wpis w `groups.yaml`.
+Kwarantanna i `purge` pozostają osobnymi, świadomymi krokami.
+
 ### Kwarantanna
 
 Kwarantanna jest dostępna tylko dla uprzednio wyłączonej strefy. Wymaga

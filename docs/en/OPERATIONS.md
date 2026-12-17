@@ -126,6 +126,26 @@ Disable is reversible. Quarantine first builds and verifies a package, then
 removes working copies. Restore requires an explicitly selected package.
 Ordinary lifecycle operations reject RPZ and DNSSEC-managed zones.
 
+### Retire a zone after dropping a domain
+
+`zctl zone retire` is a guarded variant of `disable` for domains the
+organisation no longer holds. It queries the parent zone's servers
+(`dig +norec`) and refuses to proceed while a delegation or DS still exists;
+no answer, `REFUSED` or `SERVFAIL` also block it. Because validating resolvers
+no longer see a chain of trust, DNSSEC-signed zones may be retired without the
+DS withdrawal procedure. RPZ zones are rejected.
+
+```bash
+zctl zone retire example.pl --reason "domain dropped"
+zctl zone retire example.pl --reason "domain dropped" --commit
+```
+
+Without `--commit` it prints the checks and notes, then runs the `disable`
+transaction as a dry run. The notes list what ZoneCTL does not remove: signing
+keys and artefacts, the declaration on the secondary (dns2), the zone at he.net,
+the `zones.conf` section and the `groups.yaml` entry. Quarantine and `purge`
+stay separate, explicit steps.
+
 ## Migrating legacy declarations
 
 Inventory and plans are read-only:

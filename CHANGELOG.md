@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- add `zctl zone retire`: disable a zone after the domain was dropped, gated on
+  the parent zone no longer delegating it (fail closed); allowed for
+  DNSSEC-signed zones, reports signing artefacts, secondary/he.net follow-ups and
+  leftover `zones.conf`/`groups.yaml` entries
+
 ## 4.19.2 - 2026-12-01
 
 ### Fixed
