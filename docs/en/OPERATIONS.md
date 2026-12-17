@@ -166,11 +166,35 @@ plans, dry runs and transactions:
 | `l` | `zone inventory`, `safety`, `quarantine-retention` | "Zone lifecycle" screen listing disabled and quarantined zones |
 
 On the "Zone lifecycle" screen: `r` restores a disabled zone (`restore`), `n`
-quarantines it (`quarantine`, requires typing the name), `o` restores a zone
+quarantines it (`quarantine`: dry run, then typing the name), `o` restores a zone
 from a package (`quarantine-restore`), `p` permanently deletes a package
-(`quarantine-purge`: reason, zone name, package id and confirmation), `t` shows
+(`quarantine-purge`: reason, zone name, package id and confirmation), `c` deletes the DNSSEC
+artefacts and keys of a quarantined zone (`dnssec-cleanup`: gated plan, zone
+name, confirmation), `t` shows
 retention and `s` the zone safety profiles. Mutating operations are blocked in
 read-only mode.
+
+### DNSSEC artefacts after retiring a zone
+
+`zctl zone dnssec-cleanup` removes what a retired zone leaves on disk: signing
+files next to the zone (`.jbk`, `.jnl`, `.signed`, `.signed.jnl`,
+`.signed.jbk`) and keys `K<zone>.+ALG+ID.{key,private,state}`. The list is
+closed (regular files with these names only), so other files and other zones'
+keys are never touched.
+
+```bash
+zctl zone dnssec-cleanup example.pl --reason "after retention"
+zctl zone dnssec-cleanup example.pl --reason "after retention" --commit --confirm example.pl
+```
+
+Gates (fail closed): the zone must be inactive in BIND with no working file, must
+have a quarantine package, and the parent zone must no longer delegate it.
+Without `--commit` it prints the checks and the file list. With `--commit` and
+`--confirm NAME` it copies every file to
+`/var/backups/zonectl-dnssec-cleanup/DATE-ZONE/` (directory `0700`, files `0600`,
+`manifest.json` with SHA-256 sums), verifies the copies, and only then deletes the
+originals. After deletion the keys exist only in that backup. Restoring the zone
+from quarantine does not bring the signatures back: BIND generates new keys.
 
 ## Migrating legacy declarations
 

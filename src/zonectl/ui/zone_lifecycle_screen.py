@@ -10,6 +10,11 @@ from typing import TYPE_CHECKING, Any
 
 from ..core.models import Zone
 from ..core.zone_disable_transaction import ZoneDisableError, ZoneDisableTransaction
+from ..core.zone_dnssec_cleanup import (
+    DnssecCleanupError,
+    apply_dnssec_cleanup,
+    plan_dnssec_cleanup,
+)
 from ..core.zone_inventory import InactiveZone, ZoneInventory
 from ..core.zone_lifecycle import ZoneLifecycleError, ZoneLifecyclePlanner
 from ..core.zone_quarantine import ZoneQuarantineError, ZoneQuarantineTransaction
@@ -35,6 +40,7 @@ LIFECYCLE_ERRORS = (
     QuarantineRestoreError,
     QuarantinePurgeError,
     ZoneLifecycleError,
+    DnssecCleanupError,
     ValueError,
     OSError,
     json.JSONDecodeError,
@@ -55,6 +61,8 @@ class LifecyclePaths:
     restore_manifests: Path = Path("/var/backups/zonectl-zone-restore/manifests")
     purge_audit: Path = Path("/var/backups/zonectl-quarantine-purge/manifests")
     purge_staging: Path = Path("/var/lib/zonectl/purge-staging")
+    key_directory: Path = Path("/var/lib/bind/keys")
+    cleanup_backup: Path = Path("/var/backups/zonectl-dnssec-cleanup")
     retention_days: int = 90
 
 
@@ -239,6 +247,8 @@ class ZoneLifecycleScreen:
             self.restore_quarantined(win, record)
         elif record.state == "QUARANTINED" and key in (ord("p"), ord("P")):
             self.purge_package(win, record)
+        elif record.state == "QUARANTINED" and key in (ord("c"), ord("C")):
+            self.cleanup_dnssec(win, record)
 
     def _draw(
         self, win: curses.window, records: list[InactiveZone], selected: int
@@ -291,7 +301,7 @@ class ZoneLifecycleScreen:
             actions = (
                 (("r", "Przywróć"), ("n", "Kwarantanna"))
                 if chosen.state == "DISABLED"
-                else (("o", "Odtwórz"), ("p", "Usuń trwale"))
+                else (("o", "Odtwórz"), ("p", "Usuń trwale"), ("c", "Klucze DNSSEC"))
             ) + actions
         self.app._draw_main_footer(
             win, height - 1, width, actions + (("q/F10", "Powrót"),)
@@ -357,7 +367,7 @@ class ZoneLifecycleScreen:
         name = record.zone
         title = f"Kwarantanna strefy: {name}"
         reason = self._ask(win, f" Przyczyna kwarantanny strefy {name}: ")
-        if not reason or not self._confirm_name(win, name, "przenieść do kwarantanny"):
+        if not reason:
             return
         try:
             plan = ZoneQuarantineTransaction.plan(
@@ -369,18 +379,86 @@ class ZoneLifecycleScreen:
                 quarantine_root=self.paths.quarantine_root,
                 reason=reason,
             )
+            engine = ZoneQuarantineTransaction()
+            self._show_result(
+                win, f"{title} (dry-run)", engine.apply(plan, commit=False), "DRY-RUN"
+            )
+            if not self._confirm_name(win, name, "przenieść do kwarantanny"):
+                return
             result = self._run(
                 win,
                 title,
                 "Budowa i weryfikacja pakietu kwarantanny",
-                lambda: ZoneQuarantineTransaction().apply(
-                    plan, commit=True, confirmation=name
-                ),
+                lambda: engine.apply(plan, commit=True, confirmation=name),
             )
         except LIFECYCLE_ERRORS as exc:
             self._error(win, title, exc)
             return
         self._show_result(win, title, result, "QUARANTINED")
+
+    def cleanup_dnssec(self, win: curses.window, record: InactiveZone) -> None:
+        """Delete leftover DNSSEC files of a quarantined zone (`zone dnssec-cleanup`)."""
+        if self._blocked(win):
+            return
+        name = record.zone
+        title = f"Artefakty DNSSEC: {name}"
+        reason = self._ask(win, f" Przyczyna usunięcia artefaktów DNSSEC {name}: ")
+        if not reason:
+            return
+        try:
+            plan = self._run(
+                win,
+                title,
+                "Kontrola delegacji w strefie nadrzędnej",
+                lambda: plan_dnssec_cleanup(
+                    name,
+                    zone_directory=self.paths.zone_directory,
+                    key_directory=self.paths.key_directory,
+                    quarantine_root=self.paths.quarantine_root,
+                    active_zones=[z.name for z in self.app.all_zones],
+                ),
+            )
+        except LIFECYCLE_ERRORS as exc:
+            self._error(win, title, exc)
+            return
+        self.app._message_view(
+            win,
+            title=f"Plan: {title}",
+            lines=[
+                *(
+                    f"[{'OK' if c.ok else 'BLOKADA'}] {c.name}: {c.message}"
+                    for c in plan.checks
+                ),
+                "",
+                "Pliki do usunięcia (kopia w katalogu tylko dla roota):",
+                *(f"- {item}" for item in plan.files),
+                *(["", "Brak plików do usunięcia."] if not plan.files else []),
+            ],
+            error=plan.blocked,
+        )
+        if plan.blocked or not self._confirm_name(win, name, "usunąć klucze DNSSEC"):
+            return
+        if not CursesDialogs.confirm(
+            win, f"Usunąć {len(plan.files)} plików DNSSEC strefy {name}?"
+        ):
+            return
+        try:
+            result = self._run(
+                win,
+                title,
+                "Kopia zapasowa i usunięcie artefaktów",
+                lambda: apply_dnssec_cleanup(
+                    plan,
+                    reason=reason,
+                    commit=True,
+                    confirmation=name,
+                    backup_directory=self.paths.cleanup_backup,
+                ),
+            )
+        except LIFECYCLE_ERRORS as exc:
+            self._error(win, title, exc)
+            return
+        self._show_result(win, title, result, "CLEANED")
 
     def restore_quarantined(self, win: curses.window, record: InactiveZone) -> None:
         """Restore from a chosen package (`zctl zone quarantine-restore`)."""

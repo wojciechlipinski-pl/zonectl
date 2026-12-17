@@ -98,6 +98,11 @@ from .core.zone_disable_transaction import (
     ZoneDisableError,
     ZoneDisableTransaction,
 )
+from .core.zone_dnssec_cleanup import (
+    DnssecCleanupError,
+    apply_dnssec_cleanup,
+    plan_dnssec_cleanup,
+)
 from .core.zone_retire import RetirePaths, build_retire_report, execute_retire
 from .core.zone_restore_transaction import (
     ZoneRestoreError,
@@ -1041,6 +1046,31 @@ def parser() -> argparse.ArgumentParser:
     )
     purge.add_argument("--commit", action="store_true")
     purge.add_argument("--json", action="store_true")
+    dnssec_cleanup = lifecycle_sub.add_parser(
+        "dnssec-cleanup",
+        help="usuń artefakty i klucze DNSSEC wycofanej strefy w kwarantannie; domyślnie dry-run",
+    )
+    dnssec_cleanup.add_argument("name")
+    dnssec_cleanup.add_argument("--reason", required=True)
+    dnssec_cleanup.add_argument("--confirm")
+    dnssec_cleanup.add_argument(
+        "--zone-directory", type=Path, default=Path("/var/lib/bind/Primary")
+    )
+    dnssec_cleanup.add_argument(
+        "--key-directory", type=Path, default=Path("/var/lib/bind/keys")
+    )
+    dnssec_cleanup.add_argument(
+        "--quarantine-root",
+        type=Path,
+        default=Path("/var/lib/zonectl/quarantine"),
+    )
+    dnssec_cleanup.add_argument(
+        "--backup-directory",
+        type=Path,
+        default=Path("/var/backups/zonectl-dnssec-cleanup"),
+    )
+    dnssec_cleanup.add_argument("--commit", action="store_true")
+    dnssec_cleanup.add_argument("--json", action="store_true")
     safety = lifecycle_sub.add_parser(
         "safety",
         help="pokaż profile bezpieczeństwa stref cyklu życia",
@@ -3355,6 +3385,57 @@ def main(argv: list[str] | None = None) -> int:
             except (ManagedZoneMigrationError, OSError) as exc:
                 print(f"BŁĄD: {exc}", file=sys.stderr)
                 return 2
+        if args.zone_command == "dnssec-cleanup":
+            try:
+                cleanup_plan = plan_dnssec_cleanup(
+                    args.name,
+                    zone_directory=args.zone_directory,
+                    key_directory=args.key_directory,
+                    quarantine_root=args.quarantine_root,
+                    active_zones=[zone.name for zone in zones],
+                )
+            except (DnssecCleanupError, OSError) as exc:
+                print(f"BŁĄD: {exc}", file=sys.stderr)
+                return 2
+            cleanup_result = apply_dnssec_cleanup(
+                cleanup_plan,
+                reason=args.reason,
+                commit=args.commit,
+                confirmation=args.confirm,
+                backup_directory=args.backup_directory,
+            )
+            if args.json:
+                print(
+                    json.dumps(
+                        {
+                            "result": asdict(cleanup_result),
+                            "files": [str(item) for item in cleanup_plan.files],
+                            "checks": [asdict(item) for item in cleanup_plan.checks],
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                )
+            else:
+                print(f"Strefa:     {cleanup_plan.zone}\n\nKontrole:")
+                for cleanup_check in cleanup_plan.checks:
+                    marker = "OK" if cleanup_check.ok else "BLOKADA"
+                    print(f"[{marker}] {cleanup_check.name}: {cleanup_check.message}")
+                print("\nPliki:")
+                for cleanup_file in cleanup_plan.files:
+                    print(f"- {cleanup_file}")
+                print(f"\nTransakcja: {cleanup_result.transaction_id}")
+                print(f"Status:     {cleanup_result.status}")
+                print(f"Commit:     {'TAK' if cleanup_result.committed else 'NIE'}")
+                if cleanup_result.backup:
+                    print(f"Kopia:      {cleanup_result.backup}")
+                print("\nEtapy:")
+                for cleanup_step in cleanup_result.steps:
+                    print(
+                        f"[{'OK' if cleanup_step.ok else 'BŁĄD'}] "
+                        f"{cleanup_step.name}: {cleanup_step.message}"
+                    )
+            return 0 if cleanup_result.status in {"CLEANED", "DRY-RUN"} else 2
         if args.zone_command == "safety":
             selected_zones = zones
             if args.name:

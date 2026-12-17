@@ -11,7 +11,7 @@ atomic replacement and rollback.
 
 ## Current release
 
-**4.21.0 — full zone lifecycle in the TUI**
+**4.22.0 — DNSSEC artefact cleanup for retired zones**
 
 ## Highlights
 
@@ -72,7 +72,7 @@ exact patch version.
 Install the Debian package attached to the GitHub release:
 
 ```bash
-sudo apt install ./zonectl_4.21.0-1_all.deb
+sudo apt install ./zonectl_4.22.0-1_all.deb
 zctl --version
 ```
 

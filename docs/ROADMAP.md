@@ -949,6 +949,12 @@ Po jawnym włączeniu i potwierdzonej inicjalizacji lokalnej historii Git
 - [x] Zachować bez zmian bloki niedomknięte lub nierozpoznane oraz nie
   pozwolić, by komentarz końcowy zmodyfikowanego bloku pochłonął kolejne linie.
 
+### Wydanie 4.22.0 — 2026-12-17
+
+- [x] `zctl zone dnssec-cleanup` (CLI i TUI): usuwanie artefaktów i kluczy DNSSEC
+  wycofanej strefy w kwarantannie z bramkami, kopią zapasową i potwierdzeniem.
+- [x] Plan (dry-run) kwarantanny w TUI przed potwierdzeniem nazwy.
+
 ### Wydanie 4.21.0 — 2026-12-17
 
 - [x] Parzystość CLI↔TUI cyklu życia stref: wycofanie (`F8`/`Del`), wyłączenie

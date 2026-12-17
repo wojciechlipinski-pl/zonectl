@@ -293,7 +293,8 @@ def build_retire_report(
         notes.append("he.net: usuń strefę w panelu usługodawcy (poza zasięgiem zctl)")
     notes.extend(config_cleanup_notes(name, zones_conf, groups_conf, backup_directory))
     notes.append(
-        f"dalej (osobno): zctl zone quarantine {name} --reason ..., na końcu purge"
+        f"dalej (osobno): zctl zone quarantine {name} --reason ..., potem "
+        f"zctl zone dnssec-cleanup {name} --reason ..., na końcu purge"
     )
     return ZoneRetireReport(name, tuple(checks), tuple(notes))
 
