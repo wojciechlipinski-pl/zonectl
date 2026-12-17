@@ -96,8 +96,10 @@ from .core.transaction import TransactionEngine, TransactionResult
 from .core.zone_create_transaction import ZoneCreateTransaction
 from .core.zone_disable_transaction import (
     ZoneDisableError,
+    ZoneDisableStep,
     ZoneDisableTransaction,
 )
+from .core.zone_retire import build_retire_report, cleanup_zone_config
 from .core.zone_restore_transaction import (
     ZoneRestoreError,
     ZoneRestoreTransaction,
@@ -833,44 +835,56 @@ def parser() -> argparse.ArgumentParser:
         help="zapisz pliki, przeładuj BIND i potwierdź strefę",
     )
     create.add_argument("--json", action="store_true")
-    disable = lifecycle_sub.add_parser(
-        "disable",
-        help="odwracalnie wyłącz strefę; bez --commit działa jako dry-run",
-    )
-    disable.add_argument("name")
-    disable.add_argument("--reason", required=True)
-    disable.add_argument(
+    disable_options = argparse.ArgumentParser(add_help=False)
+    disable_options.add_argument("name")
+    disable_options.add_argument("--reason", required=True)
+    disable_options.add_argument(
         "--zone-directory",
         type=Path,
         default=Path("/var/lib/bind/Primary"),
     )
-    disable.add_argument(
+    disable_options.add_argument(
         "--managed-config",
         type=Path,
         default=Path("/etc/bind/zonectl-zones.conf"),
     )
-    disable.add_argument(
+    disable_options.add_argument(
         "--managed-zone-directory",
         type=Path,
         default=Path("/etc/bind/zonectl-zones.d"),
     )
-    disable.add_argument(
+    disable_options.add_argument(
         "--disabled-root",
         type=Path,
         default=Path("/var/lib/zonectl/disabled-zones"),
     )
-    disable.add_argument(
+    disable_options.add_argument(
         "--manifest-directory",
         type=Path,
         default=Path("/var/backups/zonectl-zone-disable/manifests"),
     )
-    disable.add_argument(
+    disable_options.add_argument(
         "--root-config",
         type=Path,
         default=Path("/etc/bind/named.conf"),
     )
-    disable.add_argument("--commit", action="store_true")
-    disable.add_argument("--json", action="store_true")
+    disable_options.add_argument("--commit", action="store_true")
+    disable_options.add_argument("--json", action="store_true")
+    lifecycle_sub.add_parser(
+        "disable",
+        parents=[disable_options],
+        help="odwracalnie wyłącz strefę; bez --commit działa jako dry-run",
+    )
+    retire = lifecycle_sub.add_parser(
+        "retire",
+        parents=[disable_options],
+        help="wycofaj strefę po usunięciu delegacji (także z DNSSEC) wraz z wpisami konfiguracji; bez --commit działa jako dry-run",
+    )
+    retire.add_argument(
+        "--config-backup-directory",
+        type=Path,
+        default=Path("/var/backups/zonectl-zone-retire"),
+    )
     restore = lifecycle_sub.add_parser(
         "restore",
         help="przywróć wyłączoną strefę; bez --commit działa jako dry-run",
@@ -3499,6 +3513,57 @@ def main(argv: list[str] | None = None) -> int:
             except ZoneLifecycleError as exc:
                 print(f"BŁĄD: {exc}", file=sys.stderr)
                 return 2
+        if args.zone_command == "retire":
+            name = args.name.strip().rstrip(".").casefold()
+            retire_zone = next(
+                (zone for zone in zones if zone.name.rstrip(".").casefold() == name),
+                None,
+            )
+            if retire_zone is None:
+                print(f"BŁĄD: strefa {name} nie jest aktywna w BIND", file=sys.stderr)
+                return 2
+            retire_report = build_retire_report(
+                retire_zone,
+                zone_directory=args.zone_directory,
+                zones_conf=args.zones,
+                groups_conf=args.groups,
+                backup_directory=args.config_backup_directory,
+            )
+            if args.json:
+                if retire_report.blocked:
+                    print(json.dumps(retire_report.to_dict(), ensure_ascii=False))
+            else:
+                print(f"Strefa:     {retire_report.zone}\n\nKontrole:")
+                for retire_check in retire_report.checks:
+                    marker = "OK" if retire_check.ok else "BLOKADA"
+                    print(f"[{marker}] {retire_check.name}: {retire_check.message}")
+                print("\nUwagi:")
+                for retire_note in retire_report.notes:
+                    print(f"- {retire_note}")
+                print()
+            if retire_report.blocked:
+                return 2
+            retire_steps: list[ZoneDisableStep] = []
+            if args.commit and config.git_history_enabled and retire_zone.file:
+                try:
+                    snapshot = LocalGitHistory(config.git_history_directory).snapshot(
+                        retire_zone.name,
+                        retire_zone.file,
+                        profile=retire_zone.health_profile,
+                        commit=True,
+                    )
+                except (GitHistoryError, OSError) as exc:
+                    print(f"BŁĄD: snapshot Git strefy: {exc}", file=sys.stderr)
+                    return 2
+                retire_steps.append(
+                    ZoneDisableStep(
+                        "git-history",
+                        True,
+                        f"Snapshot strefy: {snapshot.commit or 'bez zmian'}",
+                    )
+                )
+            args.retire_steps = retire_steps
+            args.zone_command = "disable"  # dalej ta sama transakcja co disable
         if args.zone_command == "quarantine-restore":
             name = args.name.strip().rstrip(".").casefold()
             try:
@@ -3642,6 +3707,20 @@ def main(argv: list[str] | None = None) -> int:
                 disable_zone_result = ZoneDisableTransaction(
                     args.manifest_directory,
                 ).apply(disable_zone_plan, commit=args.commit)
+                pending_retire_steps: list[ZoneDisableStep] | None = getattr(
+                    args, "retire_steps", None
+                )
+                if pending_retire_steps is not None:
+                    disable_zone_result.steps[:0] = pending_retire_steps
+                    if disable_zone_result.status == "DISABLED":
+                        disable_zone_result.steps.extend(
+                            cleanup_zone_config(
+                                name,
+                                zones_conf=args.zones,
+                                groups_conf=args.groups,
+                                backup_directory=args.config_backup_directory,
+                            )
+                        )
             except (ZoneDisableError, OSError) as exc:
                 print(f"BŁĄD: {exc}", file=sys.stderr)
                 return 2
