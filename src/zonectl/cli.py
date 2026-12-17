@@ -3707,9 +3707,11 @@ def main(argv: list[str] | None = None) -> int:
                 disable_zone_result = ZoneDisableTransaction(
                     args.manifest_directory,
                 ).apply(disable_zone_plan, commit=args.commit)
-                retire_steps = getattr(args, "retire_steps", None)
-                if retire_steps is not None:
-                    disable_zone_result.steps[:0] = retire_steps
+                pending_retire_steps: list[ZoneDisableStep] | None = getattr(
+                    args, "retire_steps", None
+                )
+                if pending_retire_steps is not None:
+                    disable_zone_result.steps[:0] = pending_retire_steps
                     if disable_zone_result.status == "DISABLED":
                         disable_zone_result.steps.extend(
                             cleanup_zone_config(
