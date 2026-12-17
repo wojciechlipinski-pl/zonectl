@@ -148,6 +148,9 @@ from ..core.zone_edit_session import (
 )
 from ..core.zone_parser import DNSRecord
 from ..core.zone_create_transaction import ZoneCreateTransaction
+from ..core.git_history import LocalGitHistory
+from ..core.zone_disable_transaction import ZoneDisableError
+from ..core.zone_retire import RetirePaths, build_retire_report, execute_retire
 from ..core.zone_lifecycle import (
     ZoneCreateRequest,
     ZoneLifecycleError,
@@ -272,6 +275,8 @@ class CursesApp:
                 self._start_refresh(force=True)
             elif key == curses.KEY_IC:
                 self._create_zone_wizard(stdscr)
+            elif key == curses.KEY_DC:
+                self._retire_zone_wizard(stdscr)
             elif key == curses.KEY_F2:
                 self._bind_onboarding_view(stdscr)
             elif key == curses.KEY_F9:
@@ -709,6 +714,7 @@ class CursesApp:
             ("F3", "Podgląd"),
             ("F4", "Edycja"),
             ("Insert", "Dodaj"),
+            ("Del", "Wycofaj"),
             ("r", "Odśwież"),
             ("F6", "Audyt"),
             ("F5", "Doctor"),
@@ -2284,6 +2290,118 @@ class CursesApp:
                 )
             )
             self._rebuild_rows(keep_zone=plan.zone_name)
+
+    def _retire_zone_wizard(self, win: curses.window) -> None:
+        """Retire the selected zone: gates, plan, confirmation and transaction."""
+        zone = self.rows[self.selected].zone if self.rows else None
+        if zone is None:
+            return
+        if self.read_only or self.config is None:
+            self._message_view(
+                win,
+                title="Wycofanie strefy zablokowane",
+                lines=[
+                    "Tryb tylko do odczytu albo brak konfiguracji.",
+                    "Ustawienie: [toolkit] read_only = yes",
+                ],
+                error=True,
+            )
+            return
+        reason = (
+            CursesDialogs.text_input(
+                win, f" Przyczyna wycofania strefy {zone.name}: ", initial=""
+            )
+            or ""
+        ).strip()
+        if not reason:
+            return
+
+        paths = RetirePaths(
+            zones_conf=self.config.zones_path,
+            groups_conf=self.config.groups_path,
+        )
+        report = self._run_with_wait_indicator(
+            win,
+            title=f"Wycofanie strefy: {zone.name}",
+            label="Kontrola delegacji w strefie nadrzędnej",
+            operation=lambda: build_retire_report(
+                zone,
+                zone_directory=paths.zone_directory,
+                zones_conf=paths.zones_conf,
+                groups_conf=paths.groups_conf,
+                backup_directory=paths.backup_directory,
+            ),
+        )
+        plan_lines = [
+            *(
+                f"[{'OK' if check.ok else 'BLOKADA'}] {check.name}: {check.message}"
+                for check in report.checks
+            ),
+            "",
+            *(f"- {note}" for note in report.notes),
+        ]
+        self._message_view(
+            win,
+            title=f"Plan wycofania: {zone.name}",
+            lines=plan_lines,
+            error=report.blocked,
+        )
+        if report.blocked:
+            return
+        confirmation = CursesDialogs.text_input(
+            win, " Wpisz pełną nazwę strefy, aby wycofać: ", initial=""
+        )
+        if (confirmation or "").strip().rstrip(".").casefold() != report.zone:
+            self._message_view(
+                win,
+                title="Wycofanie anulowane",
+                lines=["Potwierdzenie nie odpowiada nazwie strefy."],
+            )
+            return
+        if not CursesDialogs.confirm(
+            win, f"Wyłączyć {zone.name} i usunąć jej wpisy konfiguracji?"
+        ):
+            return
+        history = (
+            LocalGitHistory(self.config.git_history_directory)
+            if self.config.git_history_enabled
+            else None
+        )
+        try:
+            result = self._run_with_wait_indicator(
+                win,
+                title=f"Wycofanie strefy: {zone.name}",
+                label="Snapshot, wyłączenie strefy i czyszczenie konfiguracji",
+                operation=lambda: execute_retire(
+                    zone, reason=reason, commit=True, paths=paths, history=history
+                ),
+            )
+        except (ZoneDisableError, OSError) as exc:
+            self._message_view(
+                win,
+                title=f"Wycofanie strefy: {zone.name}",
+                lines=[f"BŁĄD: {exc}"],
+                error=True,
+            )
+            return
+        self._message_view(
+            win,
+            title=f"Wycofanie strefy: {zone.name}",
+            lines=[
+                f"Status: {result.status}",
+                f"Commit: {'TAK' if result.committed else 'NIE'}",
+                f"Rollback: {'TAK' if result.rolled_back else 'NIE'}",
+                "",
+                *(
+                    f"[{'OK' if step.ok else 'BŁĄD'}] {step.name}: {step.message}"
+                    for step in result.steps
+                ),
+            ],
+            error=not (result.ok and result.status == "DISABLED"),
+        )
+        if result.status == "DISABLED":
+            self.all_zones = [item for item in self.all_zones if item is not zone]
+            self._rebuild_rows()
 
     def _records_view(
         self,
