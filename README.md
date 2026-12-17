@@ -11,7 +11,7 @@ atomic replacement and rollback.
 
 ## Current release
 
-**4.19.2 — visible and editable multi-line zone records**
+**4.20.0 — guarded zone retirement after dropping a domain**
 
 ## Highlights
 
@@ -72,7 +72,7 @@ exact patch version.
 Install the Debian package attached to the GitHub release:
 
 ```bash
-sudo apt install ./zonectl_4.19.2-1_all.deb
+sudo apt install ./zonectl_4.20.0-1_all.deb
 zctl --version
 ```
 
