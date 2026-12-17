@@ -29,11 +29,13 @@ from zonectl.core.dnssec_policy_inventory import (
     PolicyTiming,
 )
 from zonectl.core.zone_parser import DNSRecord
+from zonectl.core.zone_retire import RetireCheck, ZoneRetireReport, retire_plan_lines
 from zonectl.ui.curses_app import CursesApp
 from zonectl.ui.audit_view import AuditViewState
 from zonectl.ui.dnssec_status_view import DnssecStatusView
 from zonectl.ui.dnssec_policy_view import dnssec_policy_lines
 from zonectl.ui.records.new_record import NewRecordDialog
+from zonectl.ui.zone_lifecycle_screen import LifecyclePaths, ZoneLifecycleScreen
 from zonectl.ui.zone_create_dialog import ZoneCreateDialog, ZoneCreateForm
 
 
@@ -115,7 +117,58 @@ class ScreenshotDemoApp(CursesApp):
                 self._show_dnssec_policies(stdscr)
             elif key == ord("e"):
                 self._show_dnssec_enable_plan(stdscr)
+            elif key == ord("w"):
+                self._show_retire_plan(stdscr)
+            elif key == ord("y"):
+                self._show_lifecycle_screen(stdscr)
         self.stop_event.set()
+
+    def _show_lifecycle_screen(self, win: curses.window) -> None:
+        """Open the production lifecycle screen over synthetic disabled zones."""
+        root = Path("/tmp/zonectl-demo/lifecycle")
+        for name in ("old.example.test", "retired.demo.example"):
+            archive = root / "disabled" / name
+            archive.mkdir(parents=True, exist_ok=True)
+            (archive / f"{name}.conf").write_text(
+                f'zone "{name}" {{ type master; }};\n'
+            )
+        paths = LifecyclePaths(
+            disabled_root=root / "disabled",
+            quarantine_root=root / "quarantine",
+            disable_manifests=root / "manifests",
+        )
+        ZoneLifecycleScreen(self, paths).run(win)
+
+    def _show_retire_plan(self, win: curses.window) -> None:
+        """Show the production retire plan for a synthetic, delegation-free zone."""
+        zone = DEMO_ZONES[3]
+        report = ZoneRetireReport(
+            zone.name,
+            (
+                RetireCheck(
+                    "delegacja-rodzica",
+                    True,
+                    "Brak delegacji sample.invalid w invalid (serwery: 2)",
+                ),
+            ),
+            (
+                "DNSSEC (default): rodzic nie deleguje strefy, więc nie jest "
+                "potrzebna procedura wycofania DS; klucze i artefakty podpisywania "
+                "zostają na dysku: sample.invalid.signed, "
+                "Ksample.invalid.+013+00001.key",
+                "dns2: usuń strefę z serwera wtórnego ręcznie (poza zasięgiem zctl)",
+                "/tmp/zonectl-demo/zones.conf: usunę sekcję [sample.invalid]",
+                "/tmp/zonectl-demo/groups.yaml: usunę wpisy w grupach: 1",
+                "kopie zapasowe plików konfiguracyjnych: /tmp/zonectl-demo/zone-retire",
+                "dalej (osobno): zctl zone quarantine sample.invalid --reason ..., "
+                "na końcu purge",
+            ),
+        )
+        self._message_view(
+            win,
+            title=f"Plan wycofania: {zone.name}",
+            lines=retire_plan_lines(report),
+        )
 
     def _show_bind_report(self, win: curses.window) -> None:
         self._message_view(

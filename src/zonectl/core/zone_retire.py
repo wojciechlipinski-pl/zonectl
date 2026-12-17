@@ -10,9 +10,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
+from .git_history import GitHistoryError, LocalGitHistory
 from .models import Zone
 from .runner import CommandResult, run
-from .zone_disable_transaction import ZoneDisableStep, ZoneDisableTransaction
+from .zone_disable_transaction import (
+    ZoneDisableError,
+    ZoneDisableResult,
+    ZoneDisableStep,
+    ZoneDisableTransaction,
+)
 
 CommandRunner = Callable[[list[str], int], CommandResult]
 
@@ -290,3 +296,81 @@ def build_retire_report(
         f"dalej (osobno): zctl zone quarantine {name} --reason ..., na końcu purge"
     )
     return ZoneRetireReport(name, tuple(checks), tuple(notes))
+
+
+def retire_plan_lines(report: ZoneRetireReport) -> list[str]:
+    """Format gates and notes for display (CLI-independent, used by the TUI)."""
+    return [
+        *(
+            f"[{'OK' if check.ok else 'BLOKADA'}] {check.name}: {check.message}"
+            for check in report.checks
+        ),
+        "",
+        *(f"- {note}" for note in report.notes),
+    ]
+
+
+@dataclass(frozen=True, slots=True)
+class RetirePaths:
+    """Filesystem locations used by one retire run (CLI and TUI share them)."""
+
+    zone_directory: Path = Path("/var/lib/bind/Primary")
+    managed_config: Path = Path("/etc/bind/zonectl-zones.conf")
+    managed_zone_directory: Path = Path("/etc/bind/zonectl-zones.d")
+    disabled_root: Path = Path("/var/lib/zonectl/disabled-zones")
+    root_config: Path = Path("/etc/bind/named.conf")
+    manifest_directory: Path = Path("/var/backups/zonectl-zone-disable/manifests")
+    backup_directory: Path = Path("/var/backups/zonectl-zone-retire")
+    zones_conf: Path = Path("/etc/zonectl/zones.conf")
+    groups_conf: Path = Path("/etc/zonectl/groups.yaml")
+
+
+def execute_retire(
+    zone: Zone,
+    *,
+    reason: str,
+    commit: bool,
+    paths: RetirePaths,
+    history: LocalGitHistory | None = None,
+) -> ZoneDisableResult:
+    """Run snapshot, disable and config cleanup; gates are the caller's job."""
+    name = zone.name.rstrip(".").casefold()
+    plan = ZoneDisableTransaction.plan(
+        name,
+        zone_file=paths.zone_directory / name,
+        declaration_file=paths.managed_zone_directory / f"{name}.conf",
+        managed_index=paths.managed_config,
+        root_config=paths.root_config,
+        disabled_root=paths.disabled_root,
+        reason=reason,
+    )
+    before: list[ZoneDisableStep] = []
+    if commit and history is not None and zone.file is not None:
+        try:
+            snapshot = history.snapshot(
+                zone.name,
+                zone.file,
+                profile=zone.health_profile,
+                commit=True,
+            )
+        except (GitHistoryError, OSError) as exc:
+            raise ZoneDisableError(f"snapshot Git strefy: {exc}") from exc
+        before.append(
+            ZoneDisableStep(
+                "git-history",
+                True,
+                f"Snapshot strefy: {snapshot.commit or 'bez zmian'}",
+            )
+        )
+    result = ZoneDisableTransaction(paths.manifest_directory).apply(plan, commit=commit)
+    result.steps[:0] = before
+    if result.status == "DISABLED":
+        result.steps.extend(
+            cleanup_zone_config(
+                name,
+                zones_conf=paths.zones_conf,
+                groups_conf=paths.groups_conf,
+                backup_directory=paths.backup_directory,
+            )
+        )
+    return result

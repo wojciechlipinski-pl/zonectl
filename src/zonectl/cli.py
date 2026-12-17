@@ -96,10 +96,9 @@ from .core.transaction import TransactionEngine, TransactionResult
 from .core.zone_create_transaction import ZoneCreateTransaction
 from .core.zone_disable_transaction import (
     ZoneDisableError,
-    ZoneDisableStep,
     ZoneDisableTransaction,
 )
-from .core.zone_retire import build_retire_report, cleanup_zone_config
+from .core.zone_retire import RetirePaths, build_retire_report, execute_retire
 from .core.zone_restore_transaction import (
     ZoneRestoreError,
     ZoneRestoreTransaction,
@@ -3543,26 +3542,12 @@ def main(argv: list[str] | None = None) -> int:
                 print()
             if retire_report.blocked:
                 return 2
-            retire_steps: list[ZoneDisableStep] = []
-            if args.commit and config.git_history_enabled and retire_zone.file:
-                try:
-                    snapshot = LocalGitHistory(config.git_history_directory).snapshot(
-                        retire_zone.name,
-                        retire_zone.file,
-                        profile=retire_zone.health_profile,
-                        commit=True,
-                    )
-                except (GitHistoryError, OSError) as exc:
-                    print(f"BŁĄD: snapshot Git strefy: {exc}", file=sys.stderr)
-                    return 2
-                retire_steps.append(
-                    ZoneDisableStep(
-                        "git-history",
-                        True,
-                        f"Snapshot strefy: {snapshot.commit or 'bez zmian'}",
-                    )
-                )
-            args.retire_steps = retire_steps
+            args.retire_zone = retire_zone
+            args.retire_history = (
+                LocalGitHistory(config.git_history_directory)
+                if config.git_history_enabled
+                else None
+            )
             args.zone_command = "disable"  # dalej ta sama transakcja co disable
         if args.zone_command == "quarantine-restore":
             name = args.name.strip().rstrip(".").casefold()
@@ -3695,32 +3680,37 @@ def main(argv: list[str] | None = None) -> int:
         if args.zone_command == "disable":
             name = args.name.strip().rstrip(".").casefold()
             try:
-                disable_zone_plan = ZoneDisableTransaction.plan(
-                    name,
-                    zone_file=args.zone_directory / name,
-                    declaration_file=(args.managed_zone_directory / f"{name}.conf"),
-                    managed_index=args.managed_config,
-                    root_config=args.root_config,
-                    disabled_root=args.disabled_root,
-                    reason=args.reason,
-                )
-                disable_zone_result = ZoneDisableTransaction(
-                    args.manifest_directory,
-                ).apply(disable_zone_plan, commit=args.commit)
-                pending_retire_steps: list[ZoneDisableStep] | None = getattr(
-                    args, "retire_steps", None
-                )
-                if pending_retire_steps is not None:
-                    disable_zone_result.steps[:0] = pending_retire_steps
-                    if disable_zone_result.status == "DISABLED":
-                        disable_zone_result.steps.extend(
-                            cleanup_zone_config(
-                                name,
-                                zones_conf=args.zones,
-                                groups_conf=args.groups,
-                                backup_directory=args.config_backup_directory,
-                            )
-                        )
+                if getattr(args, "retire_zone", None) is not None:
+                    disable_zone_result = execute_retire(
+                        args.retire_zone,
+                        reason=args.reason,
+                        commit=args.commit,
+                        paths=RetirePaths(
+                            zone_directory=args.zone_directory,
+                            managed_config=args.managed_config,
+                            managed_zone_directory=args.managed_zone_directory,
+                            disabled_root=args.disabled_root,
+                            root_config=args.root_config,
+                            manifest_directory=args.manifest_directory,
+                            backup_directory=args.config_backup_directory,
+                            zones_conf=args.zones,
+                            groups_conf=args.groups,
+                        ),
+                        history=args.retire_history,
+                    )
+                else:
+                    disable_zone_plan = ZoneDisableTransaction.plan(
+                        name,
+                        zone_file=args.zone_directory / name,
+                        declaration_file=(args.managed_zone_directory / f"{name}.conf"),
+                        managed_index=args.managed_config,
+                        root_config=args.root_config,
+                        disabled_root=args.disabled_root,
+                        reason=args.reason,
+                    )
+                    disable_zone_result = ZoneDisableTransaction(
+                        args.manifest_directory,
+                    ).apply(disable_zone_plan, commit=args.commit)
             except (ZoneDisableError, OSError) as exc:
                 print(f"BŁĄD: {exc}", file=sys.stderr)
                 return 2

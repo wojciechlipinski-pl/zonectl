@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 4.21.0 - 2026-12-17
+
+### Added
+
+- TUI parity for the zone lifecycle: `F8`/`Del` retires the selected zone (same
+  gates and transaction as `zctl zone retire`), `d` disables it, and `l` opens
+  a "Zone lifecycle" screen with disabled and quarantined zones, restore,
+  quarantine, quarantine-restore, permanent package purge, retention and the
+  zone safety profile
+- share one `execute_retire` sequence between the CLI and the TUI
+
 ## 4.20.0 - 2026-12-17
 
 ### Added
