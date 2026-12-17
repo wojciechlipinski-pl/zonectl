@@ -8,7 +8,7 @@ ZoneCTL jest terminalowym narzędziem do bezpiecznego zarządzania strefami DNS 
 
 ## Wersja
 
-**4.21.0 — pełny cykl życia stref w TUI**
+**4.22.0 — sprzątanie artefaktów DNSSEC po wycofanych strefach**
 
 ## Uruchomienie
 

@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## 4.22.0 - 2026-12-17
+
+### Added
+
+- add `zctl zone dnssec-cleanup` (CLI and TUI `c` on the lifecycle screen):
+  delete the DNSSEC signing artefacts and keys left by a retired zone; allowed
+  only for quarantined, inactive, undelegated zones; closed allow-list of files,
+  root-only backup with SHA-256 manifest verified before deletion, zone-name
+  confirmation, dry run by default
+
+### Changed
+
+- the TUI quarantine now shows the dry-run plan before asking for the zone name,
+  like `zctl zone quarantine`
+
 ## 4.21.0 - 2026-12-17
 
 ### Added

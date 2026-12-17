@@ -653,11 +653,34 @@ dry-run i transakcje):
 | `l` | `zone inventory`, `safety`, `quarantine-retention` | ekran „Cykl życia stref” z listą stref wyłączonych i skarantannowanych |
 
 Na ekranie „Cykl życia stref”: `r` przywraca wyłączoną strefę (`restore`),
-`n` przenosi ją do kwarantanny (`quarantine`, wymaga wpisania nazwy), `o`
+`n` przenosi ją do kwarantanny (`quarantine`: dry-run, potem wpisanie nazwy), `o`
 odtwarza strefę z pakietu (`quarantine-restore`), `p` usuwa pakiet trwale
 (`quarantine-purge`: przyczyna, nazwa strefy, identyfikator pakietu i
-potwierdzenie), `t` pokazuje retencję, a `s` profile bezpieczeństwa stref.
+potwierdzenie), `c` usuwa artefakty i klucze DNSSEC strefy w kwarantannie
+(`dnssec-cleanup`: plan z bramkami, nazwa strefy, potwierdzenie), `t` pokazuje retencję, a `s` profile bezpieczeństwa stref.
 W trybie tylko do odczytu operacje zmieniające są zablokowane.
+
+### Artefakty DNSSEC po wycofaniu strefy
+
+`zctl zone dnssec-cleanup` usuwa to, co po wycofanej strefie zostaje na dysku:
+pliki podpisywania obok strefy (`.jbk`, `.jnl`, `.signed`, `.signed.jnl`,
+`.signed.jbk`) oraz klucze `K<strefa>.+ALG+ID.{key,private,state}`. Lista jest
+zamknięta (tylko zwykłe pliki o tych nazwach), więc polecenie nie dotknie
+innych plików ani kluczy innych stref.
+
+```bash
+zctl zone dnssec-cleanup example.pl --reason "po retencji"
+zctl zone dnssec-cleanup example.pl --reason "po retencji" --commit --confirm example.pl
+```
+
+Bramki (zamknięcie na błąd): strefa musi być nieaktywna w BIND i bez pliku
+roboczego, musi mieć pakiet w kwarantannie, a strefa nadrzędna nie może jej
+delegować. Bez `--commit` pokazuje kontrole i listę plików. Z `--commit` i
+`--confirm NAZWA` kopiuje każdy plik do `/var/backups/zonectl-dnssec-cleanup/DATA-STREFA/`
+(katalog `0700`, pliki `0600`, `manifest.json` z sumami SHA-256), weryfikuje
+kopie i dopiero wtedy usuwa oryginały. Klucze po usunięciu da się odtworzyć
+tylko z tej kopii. Odtworzenie strefy z kwarantanny nie przywraca podpisów:
+BIND wygeneruje nowe klucze.
 
 ### Kwarantanna
 

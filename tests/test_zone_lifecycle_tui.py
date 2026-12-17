@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 
 from zonectl.core.models import Zone
@@ -58,9 +59,10 @@ def test_read_only_blocks_every_mutation(monkeypatch) -> None:
         lambda: ui.quarantine_zone(None, record()),
         lambda: ui.restore_quarantined(None, record("QUARANTINED")),
         lambda: ui.purge_package(None, record("QUARANTINED")),
+        lambda: ui.cleanup_dnssec(None, record("QUARANTINED")),
     ):
         call()
-    assert len(app.messages) == 5 and all(m["error"] for m in app.messages)
+    assert len(app.messages) == 6 and all(m["error"] for m in app.messages)
 
 
 def test_disable_is_refused_for_dnssec_zone(monkeypatch) -> None:
@@ -97,18 +99,55 @@ def test_restore_applies_after_dry_run_and_confirmation(monkeypatch) -> None:
     assert [z.name for z in app.all_zones] == ["a.example.pl"]
 
 
-def test_quarantine_wrong_confirmation_cancels(monkeypatch) -> None:
+def test_quarantine_shows_dry_run_then_cancels_on_wrong_name(monkeypatch) -> None:
+    calls = []
+
+    class Engine:
+        plan = staticmethod(lambda *a, **k: object())
+
+        def apply(self, plan, *, commit, confirmation=None):
+            calls.append(commit)
+            return result("DRY-RUN")
+
+    monkeypatch.setattr(screen, "ZoneQuarantineTransaction", Engine)
     app = StubApp()
     ui = ZoneLifecycleScreen(app)
     answers = iter(["powód", "inna.example.pl"])
     monkeypatch.setattr(ui, "_ask", lambda *a: next(answers))
-    monkeypatch.setattr(
-        screen.ZoneQuarantineTransaction,
-        "plan",
-        staticmethod(lambda *a, **k: (_ for _ in ()).throw(AssertionError)),
-    )
     ui.quarantine_zone(None, record())
+    assert calls == [False]
+    assert app.messages[0]["title"].endswith("(dry-run)")
     assert app.messages[-1]["title"] == "Operacja anulowana"
+
+
+def test_dnssec_cleanup_flow(monkeypatch) -> None:
+    applied = []
+    check = SimpleNamespace(ok=True, name="kwarantanna", message="ok")
+    plan = SimpleNamespace(checks=(check,), files=(Path("/k/Kx.key"),), blocked=False)
+    monkeypatch.setattr(screen, "plan_dnssec_cleanup", lambda *a, **k: plan)
+    monkeypatch.setattr(
+        screen,
+        "apply_dnssec_cleanup",
+        lambda p, **kw: applied.append(kw) or result("CLEANED"),
+    )
+    app = StubApp()
+    ui = ZoneLifecycleScreen(app)
+    monkeypatch.setattr(CursesDialogs, "confirm", lambda *a, **k: True)
+
+    answers = iter(["powód", "zła.example.pl"])
+    monkeypatch.setattr(ui, "_ask", lambda *a: next(answers))
+    ui.cleanup_dnssec(None, record("QUARANTINED"))
+    assert applied == []
+
+    answers = iter(["powód", "a.example.pl"])
+    ui.cleanup_dnssec(None, record("QUARANTINED"))
+    assert applied[0]["commit"] is True and applied[0]["confirmation"] == "a.example.pl"
+
+    plan.blocked = True
+    applied.clear()
+    answers = iter(["powód", "a.example.pl"])
+    ui.cleanup_dnssec(None, record("QUARANTINED"))
+    assert applied == [] and app.messages[-1]["error"] is True
 
 
 def test_purge_needs_zone_name_package_id_and_confirm(monkeypatch) -> None:

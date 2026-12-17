@@ -1,3 +1,11 @@
+zonectl (4.22.0-1) unstable; urgency=medium
+
+  * Add "zctl zone dnssec-cleanup" (CLI and TUI) to remove DNSSEC artefacts and
+    keys of a retired, quarantined zone with a verified root-only backup.
+  * Show the quarantine dry run in the TUI before asking for confirmation.
+
+ -- Wojciech Lipiński <wojciech.lipinski.elk@gmail.com>  Thu, 17 Dec 2026 18:00:00 +0100
+
 zonectl (4.21.0-1) unstable; urgency=medium
 
   * TUI parity for the zone lifecycle: retire (F8/Del), disable (d) and a
