@@ -1,3 +1,12 @@
+zonectl (4.20.0-1) unstable; urgency=medium
+
+  * Add "zctl zone retire" to retire a zone after the domain was dropped.
+  * Refuse unless the parent zone no longer delegates the zone (fail closed).
+  * Allow DNSSEC-signed zones once the delegation is gone.
+  * Remove the zone's zones.conf section and groups.yaml entries with backups.
+
+ -- Wojciech Lipiński <wojciech.lipinski.elk@gmail.com>  Thu, 17 Dec 2026 12:00:00 +0100
+
 zonectl (4.19.2-1) unstable; urgency=medium
 
   * Parse closed multi-line records (TXT, DMARC, DKIM) as single records.

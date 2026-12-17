@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 4.20.0 - 2026-12-17
+
 ### Added
 
 - add `zctl zone retire`: disable a zone after the domain was dropped, gated on

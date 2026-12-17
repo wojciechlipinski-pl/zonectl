@@ -949,6 +949,16 @@ Po jawnym włączeniu i potwierdzonej inicjalizacji lokalnej historii Git
 - [x] Zachować bez zmian bloki niedomknięte lub nierozpoznane oraz nie
   pozwolić, by komentarz końcowy zmodyfikowanego bloku pochłonął kolejne linie.
 
+### Wydanie 4.20.0 — 2026-12-17
+
+- [x] Dodać `zctl zone retire`: wycofanie strefy po rezygnacji z domeny z
+  bramką braku delegacji w strefie nadrzędnej (zamknięcie na błąd), także dla
+  stref podpisanych DNSSEC.
+- [x] Po udanym `disable` usuwać sekcję strefy z `zones.conf` i jej wpisy z
+  `groups.yaml` z kopią zapasową każdego edytowanego pliku oraz opcjonalnym
+  snapshotem pliku strefy w lokalnej historii Git.
+- [ ] Walidacja produkcyjna na rzeczywistej strefie po instalacji wydania.
+
 ## ZoneCTL 5.0 — wielojęzyczny interfejs
 
 - [ ] Oddzielić wszystkie komunikaty użytkownika od kodu bez zmiany znaczenia
