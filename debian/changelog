@@ -1,3 +1,12 @@
+zonectl (4.21.0-1) unstable; urgency=medium
+
+  * TUI parity for the zone lifecycle: retire (F8/Del), disable (d) and a
+    "Zone lifecycle" screen (l) with restore, quarantine, quarantine-restore,
+    purge, retention and safety.
+  * Share one retire sequence between the CLI and the TUI.
+
+ -- Wojciech Lipiński <wojciech.lipinski.elk@gmail.com>  Thu, 17 Dec 2026 16:00:00 +0100
+
 zonectl (4.20.0-1) unstable; urgency=medium
 
   * Add "zctl zone retire" to retire a zone after the domain was dropped.

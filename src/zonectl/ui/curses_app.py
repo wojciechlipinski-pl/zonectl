@@ -150,6 +150,7 @@ from ..core.zone_parser import DNSRecord
 from ..core.zone_create_transaction import ZoneCreateTransaction
 from ..core.git_history import LocalGitHistory
 from ..core.zone_disable_transaction import ZoneDisableError
+from .zone_lifecycle_screen import ZoneLifecycleScreen
 from ..core.zone_retire import (
     RetirePaths,
     build_retire_report,
@@ -282,6 +283,10 @@ class CursesApp:
                 self._create_zone_wizard(stdscr)
             elif key in (curses.KEY_F8, curses.KEY_DC):
                 self._retire_zone_wizard(stdscr)
+            elif key in (ord("d"), ord("D")):
+                self._disable_selected_zone(stdscr)
+            elif key in (ord("l"), ord("L")):
+                ZoneLifecycleScreen(self).run(stdscr)
             elif key == curses.KEY_F2:
                 self._bind_onboarding_view(stdscr)
             elif key == curses.KEY_F9:
@@ -710,9 +715,15 @@ class CursesApp:
             )
         win.refresh()
 
-    def _draw_main_footer(self, win: curses.window, row: int, width: int) -> None:
+    def _draw_main_footer(
+        self,
+        win: curses.window,
+        row: int,
+        width: int,
+        actions: tuple[tuple[str, str], ...] | None = None,
+    ) -> None:
         """Rysuje pasek MC, wyróżniając klawisze zgodnie z koncepcją 4.8."""
-        actions = (
+        actions = actions or (
             ("F1", "O programie"),
             ("Enter", "Otwórz"),
             ("F2", "Środowisko"),
@@ -720,6 +731,7 @@ class CursesApp:
             ("F4", "Edycja"),
             ("Insert", "Dodaj"),
             ("F8", "Usuń"),
+            ("l", "Cykl"),
             ("r", "Odśwież"),
             ("F6", "Audyt"),
             ("F5", "Doctor"),
@@ -2295,6 +2307,17 @@ class CursesApp:
                 )
             )
             self._rebuild_rows(keep_zone=plan.zone_name)
+
+    def _disable_selected_zone(self, win: curses.window) -> None:
+        zone = self.rows[self.selected].zone if self.rows else None
+        if zone is None:
+            self._message_view(
+                win,
+                title="Wyłączenie strefy",
+                lines=["Zaznacz strefę na liście (nie nagłówek grupy)."],
+            )
+            return
+        ZoneLifecycleScreen(self).disable_zone(win, zone)
 
     def _retire_zone_wizard(self, win: curses.window) -> None:
         """Retire the selected zone: gates, plan, confirmation and transaction."""

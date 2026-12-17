@@ -1,4 +1,5 @@
 import inspect
+import re
 
 from zonectl.ui.curses_app import CursesApp
 
@@ -31,6 +32,11 @@ def test_main_footer_matches_published_mc_key_model() -> None:
         assert f'("{key}",' in source
     assert '("r", "Odśwież")' in source
     assert '("F8", "Usuń")' in source
+    # F10 must still fit the 164-column documentation terminal (see screenshots).
+    labels = [
+        key + label for key, label in re.findall(r'\("([^"]+)", "([^"]+)"\)', source)
+    ]
+    assert sum(len(item) + 3 for item in labels) + 1 < 164
     assert "curses.color_pair(6)" in source
     assert "curses.color_pair(6) | curses.A_BOLD" not in source
 

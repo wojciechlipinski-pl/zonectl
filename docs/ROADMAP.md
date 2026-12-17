@@ -949,6 +949,14 @@ Po jawnym włączeniu i potwierdzonej inicjalizacji lokalnej historii Git
 - [x] Zachować bez zmian bloki niedomknięte lub nierozpoznane oraz nie
   pozwolić, by komentarz końcowy zmodyfikowanego bloku pochłonął kolejne linie.
 
+### Wydanie 4.21.0 — 2026-12-17
+
+- [x] Parzystość CLI↔TUI cyklu życia stref: wycofanie (`F8`/`Del`), wyłączenie
+  (`d`) oraz ekran „Cykl życia stref” (`l`) z przywracaniem, kwarantanną,
+  odtwarzaniem z kwarantanny, trwałym usunięciem pakietu, retencją i profilem
+  bezpieczeństwa.
+- [ ] Walidacja produkcyjna na rzeczywistej strefie po instalacji wydania.
+
 ### Wydanie 4.20.0 — 2026-12-17
 
 - [x] Dodać `zctl zone retire`: wycofanie strefy po rezygnacji z domeny z

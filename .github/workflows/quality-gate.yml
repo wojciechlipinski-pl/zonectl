@@ -88,6 +88,7 @@ jobs:
             src/zonectl/ui/rpz_status_view.py \
             src/zonectl/ui/semantic_status.py \
             src/zonectl/ui/zone_details_view.py \
+            src/zonectl/ui/zone_lifecycle_screen.py \
             src/zonectl/ui/curses_app.py \
             src/zonectl/cli.py \
             src/zonectl/core/dnssec_enable_transaction.py \

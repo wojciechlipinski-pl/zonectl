@@ -154,6 +154,24 @@ does not reach external servers: the declaration on the secondary (dns2) and the
 zone at he.net are listed as manual steps. Quarantine and `purge` stay separate,
 explicit steps.
 
+### Zone lifecycle in the TUI
+
+Every `zctl zone ...` operation has a TUI counterpart with the same gates,
+plans, dry runs and transactions:
+
+| Key | CLI equivalent | Action |
+|-----|----------------|--------|
+| `F8` / `Del` | `zone retire` | retire a zone: reason, delegation check and plan, type the zone name, confirm with `t` |
+| `d` (not shown in the footer) | `zone disable` | disable a zone: dry run, confirm with `t` (RPZ and DNSSEC zones are blocked) |
+| `l` | `zone inventory`, `safety`, `quarantine-retention` | "Zone lifecycle" screen listing disabled and quarantined zones |
+
+On the "Zone lifecycle" screen: `r` restores a disabled zone (`restore`), `n`
+quarantines it (`quarantine`, requires typing the name), `o` restores a zone
+from a package (`quarantine-restore`), `p` permanently deletes a package
+(`quarantine-purge`: reason, zone name, package id and confirmation), `t` shows
+retention and `s` the zone safety profiles. Mutating operations are blocked in
+read-only mode.
+
 ## Migrating legacy declarations
 
 Inventory and plans are read-only:

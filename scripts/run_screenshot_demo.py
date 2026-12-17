@@ -35,6 +35,7 @@ from zonectl.ui.audit_view import AuditViewState
 from zonectl.ui.dnssec_status_view import DnssecStatusView
 from zonectl.ui.dnssec_policy_view import dnssec_policy_lines
 from zonectl.ui.records.new_record import NewRecordDialog
+from zonectl.ui.zone_lifecycle_screen import LifecyclePaths, ZoneLifecycleScreen
 from zonectl.ui.zone_create_dialog import ZoneCreateDialog, ZoneCreateForm
 
 
@@ -118,7 +119,25 @@ class ScreenshotDemoApp(CursesApp):
                 self._show_dnssec_enable_plan(stdscr)
             elif key == ord("w"):
                 self._show_retire_plan(stdscr)
+            elif key == ord("y"):
+                self._show_lifecycle_screen(stdscr)
         self.stop_event.set()
+
+    def _show_lifecycle_screen(self, win: curses.window) -> None:
+        """Open the production lifecycle screen over synthetic disabled zones."""
+        root = Path("/tmp/zonectl-demo/lifecycle")
+        for name in ("old.example.test", "retired.demo.example"):
+            archive = root / "disabled" / name
+            archive.mkdir(parents=True, exist_ok=True)
+            (archive / f"{name}.conf").write_text(
+                f'zone "{name}" {{ type master; }};\n'
+            )
+        paths = LifecyclePaths(
+            disabled_root=root / "disabled",
+            quarantine_root=root / "quarantine",
+            disable_manifests=root / "manifests",
+        )
+        ZoneLifecycleScreen(self, paths).run(win)
 
     def _show_retire_plan(self, win: curses.window) -> None:
         """Show the production retire plan for a synthetic, delegation-free zone."""

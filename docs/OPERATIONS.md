@@ -641,6 +641,24 @@ i nie sięga na zewnętrzne serwery: deklarację na serwerze wtórnym (dns2) ora
 strefę w panelu he.net plan wypisuje jako czynności ręczne. Kwarantanna i
 `purge` pozostają osobnymi, świadomymi krokami.
 
+### Cykl życia stref w TUI
+
+Każda operacja `zctl zone ...` ma odpowiednik w TUI (te same bramki, plany,
+dry-run i transakcje):
+
+| Klawisz | Odpowiednik CLI | Działanie |
+|---------|-----------------|-----------|
+| `F8` / `Del` | `zone retire` | wycofanie strefy: przyczyna, kontrola delegacji i plan, wpisanie nazwy strefy, potwierdzenie `t` |
+| `d` (bez pozycji na pasku) | `zone disable` | wyłączenie strefy: dry-run, potwierdzenie `t` (strefy RPZ i DNSSEC są blokowane) |
+| `l` | `zone inventory`, `safety`, `quarantine-retention` | ekran „Cykl życia stref” z listą stref wyłączonych i skarantannowanych |
+
+Na ekranie „Cykl życia stref”: `r` przywraca wyłączoną strefę (`restore`),
+`n` przenosi ją do kwarantanny (`quarantine`, wymaga wpisania nazwy), `o`
+odtwarza strefę z pakietu (`quarantine-restore`), `p` usuwa pakiet trwale
+(`quarantine-purge`: przyczyna, nazwa strefy, identyfikator pakietu i
+potwierdzenie), `t` pokazuje retencję, a `s` profile bezpieczeństwa stref.
+W trybie tylko do odczytu operacje zmieniające są zablokowane.
+
 ### Kwarantanna
 
 Kwarantanna jest dostępna tylko dla uprzednio wyłączonej strefy. Wymaga
