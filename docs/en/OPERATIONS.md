@@ -140,11 +140,19 @@ zctl zone retire example.pl --reason "domain dropped"
 zctl zone retire example.pl --reason "domain dropped" --commit
 ```
 
-Without `--commit` it prints the checks and notes, then runs the `disable`
-transaction as a dry run. The notes list what ZoneCTL does not remove: signing
-keys and artefacts, the declaration on the secondary (dns2), the zone at he.net,
-the `zones.conf` section and the `groups.yaml` entry. Quarantine and `purge`
-stay separate, explicit steps.
+Without `--commit` it prints the checks and the plan, then runs the `disable`
+transaction as a dry run. With `--commit` it takes a snapshot of the zone file in
+the local Git history (only when `git_history_enabled = yes`; a failure aborts),
+runs `disable`, and after it succeeds removes the now-useless configuration: the
+`[zone]` section of `zones.conf` and the zone's `groups.yaml` entries. Each file
+is copied to `/var/backups/zonectl-zone-retire/DATE-ZONE/`
+(`--config-backup-directory`) first, together with a `removed.json` describing
+the removed entry.
+
+ZoneCTL does not delete DNSSEC keys or signing artefacts (`.signed`, `.jnl`) and
+does not reach external servers: the declaration on the secondary (dns2) and the
+zone at he.net are listed as manual steps. Quarantine and `purge` stay separate,
+explicit steps.
 
 ## Migrating legacy declarations
 

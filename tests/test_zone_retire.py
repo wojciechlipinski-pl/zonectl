@@ -92,6 +92,7 @@ def test_report_lists_signing_artifacts_secondaries_and_leftovers(
         zone_directory=zones_dir,
         zones_conf=zones_conf,
         groups_conf=groups,
+        backup_directory=tmp_path / "backup",
         runner=fake_dig(NXDOMAIN),
     )
 
@@ -100,8 +101,8 @@ def test_report_lists_signing_artifacts_secondaries_and_leftovers(
     assert "gone.example.pl.signed" in text
     assert "Kgone.example.pl.+013+12345.key" in text
     assert "dns2" in text and "he.net" in text
-    assert "sekcja [gone.example.pl]" in text
-    assert "grupie Urząd" in text
+    assert "usunę sekcję [gone.example.pl]" in text
+    assert "usunę wpisy w grupach: 1" in text
 
 
 def test_rpz_zone_is_blocked() -> None:
@@ -112,6 +113,7 @@ def test_rpz_zone_is_blocked() -> None:
         zone_directory=Path("/nonexistent"),
         zones_conf=Path("/nonexistent"),
         groups_conf=Path("/nonexistent"),
+        backup_directory=Path("/nonexistent"),
         runner=fake_dig(NXDOMAIN),
     )
 
@@ -119,6 +121,8 @@ def test_rpz_zone_is_blocked() -> None:
 
 
 class FakeSignedConfig:
+    git_history_enabled = False
+
     def zones(self):
         return [
             Zone(
@@ -220,3 +224,173 @@ def _with_fake_runner(answer: str = NXDOMAIN):
         return build_retire_report(zone, runner=fake_dig(answer), **kwargs)
 
     return build
+
+
+ZONES_CONF = (
+    "[toolkit]\nx = 1\n\n"
+    "# --- gone ---\n[gone.example.pl]\nfile = /z/gone\ndns2 = yes\n\n"
+    "# --- other ---\n[other.example.pl]\nfile = /z/other\n"
+)
+GROUPS = (
+    "groups:\n  A:\n    - gone.example.pl\n    - keep.example.pl\n"
+    "  B:\n    - gone.example.pl.  # dup\n"
+)
+
+
+def test_remove_zones_conf_section_keeps_neighbours_and_comments() -> None:
+    from zonectl.core.zone_retire import remove_zones_conf_section
+
+    text, removed = remove_zones_conf_section(ZONES_CONF, "gone.example.pl")
+
+    assert "gone.example.pl" not in text.replace("# --- gone ---", "")
+    assert "[toolkit]" in text and "[other.example.pl]" in text
+    assert "# --- other ---" in text
+    assert removed.startswith("# --- gone ---") is False
+    assert "[gone.example.pl]" in removed
+
+
+def test_remove_group_entries_drops_all_occurrences() -> None:
+    from zonectl.core.zone_retire import remove_group_entries
+
+    text, count = remove_group_entries(GROUPS, "gone.example.pl")
+
+    assert count == 2
+    assert "keep.example.pl" in text and "gone" not in text
+
+
+def test_cleanup_backs_up_then_edits(tmp_path: Path) -> None:
+    from zonectl.core.zone_retire import cleanup_zone_config
+
+    zones_conf = tmp_path / "zones.conf"
+    groups = tmp_path / "groups.yaml"
+    zones_conf.write_text(ZONES_CONF)
+    groups.write_text(GROUPS)
+
+    steps = cleanup_zone_config(
+        "gone.example.pl",
+        zones_conf=zones_conf,
+        groups_conf=groups,
+        backup_directory=tmp_path / "backup",
+    )
+
+    assert all(step.ok for step in steps)
+    assert "[gone.example.pl]" not in zones_conf.read_text()
+    assert "gone.example.pl" not in groups.read_text()
+    (target,) = (tmp_path / "backup").iterdir()
+    assert (target / "zones.conf").read_text() == ZONES_CONF
+    assert (target / "groups.yaml").read_text() == GROUPS
+    assert "gone.example.pl" in (target / "removed.json").read_text()
+
+
+def test_cleanup_without_entries_changes_nothing(tmp_path: Path) -> None:
+    from zonectl.core.zone_retire import cleanup_zone_config
+
+    zones_conf = tmp_path / "zones.conf"
+    zones_conf.write_text("[other.example.pl]\nfile = x\n")
+
+    steps = cleanup_zone_config(
+        "gone.example.pl",
+        zones_conf=zones_conf,
+        groups_conf=tmp_path / "missing.yaml",
+        backup_directory=tmp_path / "backup",
+    )
+
+    assert all(step.ok for step in steps)
+    assert not (tmp_path / "backup").exists()
+
+
+def test_retire_cli_commit_cleans_config_after_disable(
+    monkeypatch, capsys, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(cli.ToolkitConfig, "load", lambda self: FakeSignedConfig())
+    monkeypatch.setattr(cli, "build_retire_report", _with_fake_runner())
+    (tmp_path / "zones").mkdir()
+    (tmp_path / "zones/gone.example.pl").write_text("data\n")
+    zones_conf = tmp_path / "zctl-zones.conf"
+    zones_conf.write_text(ZONES_CONF)
+    groups = tmp_path / "groups.yaml"
+    groups.write_text(GROUPS)
+
+    def apply(self, plan, *, commit=False):
+        return ZoneDisableResult(
+            "tx",
+            plan.zone_name,
+            "DISABLED",
+            plan.reason,
+            committed=True,
+            steps=[ZoneDisableStep("managed-index", True, "ok")],
+        )
+
+    monkeypatch.setattr(cli.ZoneDisableTransaction, "apply", apply)
+    monkeypatch.setattr(
+        cli.ZoneDisableTransaction,
+        "plan",
+        staticmethod(
+            lambda name, **kwargs: type("P", (), {"zone_name": name, "reason": "t"})()
+        ),
+    )
+
+    code = cli.main(
+        [
+            "--zones",
+            str(zones_conf),
+            "--groups",
+            str(groups),
+            *retire_args(
+                tmp_path,
+                "--commit",
+                "--config-backup-directory",
+                str(tmp_path / "backup"),
+            ),
+        ]
+    )
+
+    assert code == 0
+    assert "[gone.example.pl]" not in zones_conf.read_text()
+    assert "gone.example.pl" not in groups.read_text()
+    assert "[OK] zones-conf" in capsys.readouterr().out
+
+
+class FakeHistoryConfig(FakeSignedConfig):
+    git_history_enabled = True
+    git_history_directory = Path("/unused")
+
+
+def test_retire_commit_snapshots_zone_before_disable(
+    monkeypatch, capsys, tmp_path: Path
+) -> None:
+    from zonectl.core.git_history import GitSnapshot
+
+    monkeypatch.setattr(cli.ToolkitConfig, "load", lambda self: FakeHistoryConfig())
+    monkeypatch.setattr(cli, "build_retire_report", _with_fake_runner())
+    order: list[str] = []
+
+    class FakeHistory:
+        def __init__(self, repository):
+            pass
+
+        def snapshot(self, zone, source, *, profile, commit):
+            order.append("snapshot")
+            return GitSnapshot(zone, "abc123", True, False)
+
+    monkeypatch.setattr(cli, "LocalGitHistory", FakeHistory)
+    (tmp_path / "zones").mkdir()
+    (tmp_path / "zones/gone.example.pl").write_text("data\n")
+
+    def apply(self, plan, *, commit=False):
+        order.append("disable")
+        return ZoneDisableResult("tx", plan.zone_name, "ROLLED-BACK", plan.reason)
+
+    monkeypatch.setattr(cli.ZoneDisableTransaction, "apply", apply)
+    monkeypatch.setattr(
+        cli.ZoneDisableTransaction,
+        "plan",
+        staticmethod(
+            lambda name, **kwargs: type("P", (), {"zone_name": name, "reason": "t"})()
+        ),
+    )
+
+    cli.main(retire_args(tmp_path, "--commit"))
+
+    assert order == ["snapshot", "disable"]
+    assert "Snapshot strefy: abc123" in capsys.readouterr().out

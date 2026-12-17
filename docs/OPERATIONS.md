@@ -627,11 +627,19 @@ zctl zone retire example.pl --reason "rezygnacja z domeny"
 zctl zone retire example.pl --reason "rezygnacja z domeny" --commit
 ```
 
-Bez `--commit` polecenie pokazuje kontrole i uwagi, a następnie wykonuje
-dry-run transakcji `disable`. Uwagi wskazują to, czego ZoneCTL nie usuwa:
-klucze i artefakty podpisywania, deklarację na serwerze wtórnym (dns2),
-strefę w panelu he.net oraz sekcję w `zones.conf` i wpis w `groups.yaml`.
-Kwarantanna i `purge` pozostają osobnymi, świadomymi krokami.
+Bez `--commit` polecenie pokazuje kontrole i plan, a następnie wykonuje
+dry-run transakcji `disable`. Z `--commit` wykonuje po kolei: snapshot pliku
+strefy w lokalnej historii Git (tylko gdy `git_history_enabled = yes`; błąd
+przerywa operację), transakcję `disable`, a po jej sukcesie usuwa zbędne wpisy
+konfiguracji: sekcję `[strefa]` z `zones.conf` i pozycje strefy z
+`groups.yaml`. Przed edycją każdy plik jest kopiowany do
+`/var/backups/zonectl-zone-retire/DATA-STREFA/` (`--config-backup-directory`),
+razem z `removed.json` opisującym usunięty wpis.
+
+ZoneCTL nie usuwa kluczy DNSSEC ani artefaktów podpisywania (`.signed`, `.jnl`)
+i nie sięga na zewnętrzne serwery: deklarację na serwerze wtórnym (dns2) oraz
+strefę w panelu he.net plan wypisuje jako czynności ręczne. Kwarantanna i
+`purge` pozostają osobnymi, świadomymi krokami.
 
 ### Kwarantanna
 

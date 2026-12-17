@@ -96,9 +96,10 @@ from .core.transaction import TransactionEngine, TransactionResult
 from .core.zone_create_transaction import ZoneCreateTransaction
 from .core.zone_disable_transaction import (
     ZoneDisableError,
+    ZoneDisableStep,
     ZoneDisableTransaction,
 )
-from .core.zone_retire import build_retire_report
+from .core.zone_retire import build_retire_report, cleanup_zone_config
 from .core.zone_restore_transaction import (
     ZoneRestoreError,
     ZoneRestoreTransaction,
@@ -874,10 +875,15 @@ def parser() -> argparse.ArgumentParser:
         parents=[disable_options],
         help="odwracalnie wyłącz strefę; bez --commit działa jako dry-run",
     )
-    lifecycle_sub.add_parser(
+    retire = lifecycle_sub.add_parser(
         "retire",
         parents=[disable_options],
-        help="wycofaj strefę po usunięciu delegacji (także z DNSSEC); bez --commit działa jako dry-run",
+        help="wycofaj strefę po usunięciu delegacji (także z DNSSEC) wraz z wpisami konfiguracji; bez --commit działa jako dry-run",
+    )
+    retire.add_argument(
+        "--config-backup-directory",
+        type=Path,
+        default=Path("/var/backups/zonectl-zone-retire"),
     )
     restore = lifecycle_sub.add_parser(
         "restore",
@@ -3521,6 +3527,7 @@ def main(argv: list[str] | None = None) -> int:
                 zone_directory=args.zone_directory,
                 zones_conf=args.zones,
                 groups_conf=args.groups,
+                backup_directory=args.config_backup_directory,
             )
             if args.json:
                 if retire_report.blocked:
@@ -3536,6 +3543,26 @@ def main(argv: list[str] | None = None) -> int:
                 print()
             if retire_report.blocked:
                 return 2
+            retire_steps: list[ZoneDisableStep] = []
+            if args.commit and config.git_history_enabled and retire_zone.file:
+                try:
+                    snapshot = LocalGitHistory(config.git_history_directory).snapshot(
+                        retire_zone.name,
+                        retire_zone.file,
+                        profile=retire_zone.health_profile,
+                        commit=True,
+                    )
+                except (GitHistoryError, OSError) as exc:
+                    print(f"BŁĄD: snapshot Git strefy: {exc}", file=sys.stderr)
+                    return 2
+                retire_steps.append(
+                    ZoneDisableStep(
+                        "git-history",
+                        True,
+                        f"Snapshot strefy: {snapshot.commit or 'bez zmian'}",
+                    )
+                )
+            args.retire_steps = retire_steps
             args.zone_command = "disable"  # dalej ta sama transakcja co disable
         if args.zone_command == "quarantine-restore":
             name = args.name.strip().rstrip(".").casefold()
@@ -3680,6 +3707,18 @@ def main(argv: list[str] | None = None) -> int:
                 disable_zone_result = ZoneDisableTransaction(
                     args.manifest_directory,
                 ).apply(disable_zone_plan, commit=args.commit)
+                retire_steps = getattr(args, "retire_steps", None)
+                if retire_steps is not None:
+                    disable_zone_result.steps[:0] = retire_steps
+                    if disable_zone_result.status == "DISABLED":
+                        disable_zone_result.steps.extend(
+                            cleanup_zone_config(
+                                name,
+                                zones_conf=args.zones,
+                                groups_conf=args.groups,
+                                backup_directory=args.config_backup_directory,
+                            )
+                        )
             except (ZoneDisableError, OSError) as exc:
                 print(f"BŁĄD: {exc}", file=sys.stderr)
                 return 2
