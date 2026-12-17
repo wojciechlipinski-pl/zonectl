@@ -275,7 +275,7 @@ class CursesApp:
                 self._start_refresh(force=True)
             elif key == curses.KEY_IC:
                 self._create_zone_wizard(stdscr)
-            elif key == curses.KEY_DC:
+            elif key in (curses.KEY_F8, curses.KEY_DC):
                 self._retire_zone_wizard(stdscr)
             elif key == curses.KEY_F2:
                 self._bind_onboarding_view(stdscr)
@@ -714,7 +714,7 @@ class CursesApp:
             ("F3", "Podgląd"),
             ("F4", "Edycja"),
             ("Insert", "Dodaj"),
-            ("Del", "Wycofaj"),
+            ("F8", "Usuń"),
             ("r", "Odśwież"),
             ("F6", "Audyt"),
             ("F5", "Doctor"),

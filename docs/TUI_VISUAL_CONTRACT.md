@@ -16,8 +16,8 @@ zmieniać poniższej hierarchii ani modelu interakcji.
 - ciemny turkus `#008787` dla klawiszy na jasnym pasku, gdy terminal zgłasza
   paletę 256 kolorów; przy mniejszej palecie dozwolony jest czytelny fallback;
 - stały pasek klawiszy zgodny z Midnight Commanderem;
-- pasek pokazuje wyłącznie działające akcje; `F8 Usuń` pojawi się dopiero po
-  podłączeniu bezpiecznego, transakcyjnego cyklu usunięcia strefy;
+- pasek pokazuje wyłącznie działające akcje; `F8 Usuń` (także `Del`) uruchamia
+  bezpieczny, transakcyjny cykl wycofania strefy (`zctl zone retire`);
 - automatyczny powrót do widoku jednokolumnowego na małym terminalu.
 
 ## Terminal i typografia
